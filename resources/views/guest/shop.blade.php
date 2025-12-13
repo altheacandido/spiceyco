@@ -1,6 +1,13 @@
 <x-guest-layout>
 <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-  <h1 class="text-2xl font-bold mb-6">Shop</h1>
+    <div class="flex items-center justify-between mb-6">
+        <h1 class="text-2xl font-bold">Shop</h1>
+        <form method="GET" action="{{ route('shop') }}" class="flex items-center gap-2 w-full max-w-md">
+            <input name="q" value="{{ request('q') }}" placeholder="Search products by name or SKU" class="w-full px-3 py-2 rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-amber-300" />
+            <button type="submit" class="px-3 py-2 bg-amber-500 text-white rounded">Search</button>
+            <a href="{{ route('shop') }}" class="px-3 py-2 border rounded text-gray-600">Clear</a>
+        </form>
+    </div>
 
   @if(session('success'))
       <div class="mb-4 rounded-md border border-green-200 bg-green-50 text-green-800 px-4 py-2 text-sm">
@@ -8,7 +15,7 @@
       </div>
   @endif
 
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
       @foreach ($products as $p)
           <div class="group bg-white border border-[#eadfc9] rounded-xl overflow-hidden hover:shadow-md transition">
               <div class="aspect-[4/3] bg-[#f7f3e6] flex items-center justify-center">
@@ -27,7 +34,11 @@
               </div>
           </div>
       @endforeach
-  </div>
+    </div>
+
+    <div class="mt-6">
+        {{ $products->appends(request()->except('page'))->links('vendor.pagination.tailwind-custom') }}
+    </div>
 </main>
 
 

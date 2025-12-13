@@ -38,7 +38,7 @@
             <td class="px-4 py-3">
                 @if($o->images)
                     @foreach(json_decode($o->images, true) as $img)
-                        <img src="{{ asset($img) }}" alt="Order Image" width="60" class="inline-block rounded mr-1 mb-1">
+                        <img src="{{ asset($img) }}" alt="Order Image" class="h-8 w-8 object-cover rounded border border-[#eadfc9] hover:scale-150 transition-transform cursor-pointer inline-block mr-1 mb-1" onclick="showImageModal('{{ $img }}')">
                     @endforeach
                 @else
                     <span class="text-gray-500 italic">No Image</span>
@@ -47,13 +47,14 @@
             <td class="px-4 py-3">₱{{ number_format((float)$o->price,2) }}</td>
             <td class="px-4 py-3 font-semibold">₱{{ number_format((float)$o->total,2) }}</td>
             <td class="px-4 py-3">{{ $o->status }}</td>
-            <td class="px-4 py-3 text-right space-x-2">
-              <a href="{{ route('admin.orders.edit', $o) }}" class="px-3 py-1.5 rounded border hover:bg-[#f7f3e6]">Edit</a>
-
-              <form action="{{ route('admin.orders.archived', $o) }}" method="POST" class="inline">
-                @csrf
-                <button onclick="return confirm('Archive this order?')" class="px-3 py-1.5 rounded border hover:bg-[#fff2f2]">Archive</button>
-              </form>
+            <td class="px-4 py-3 text-right">
+              <div class="flex gap-1 justify-end whitespace-nowrap">
+                <a href="{{ route('admin.orders.edit', $o) }}" class="px-2 py-1 text-xs rounded border border-blue-500 text-blue-600 hover:bg-blue-50 transition">Edit</a>
+                <form action="{{ route('admin.orders.archived', $o) }}" method="POST" class="inline">
+                  @csrf
+                  <button onclick="return confirm('Archive this order?')" class="px-2 py-1 text-xs rounded border border-red-500 text-red-600 hover:bg-red-50 transition">Archive</button>
+                </form>
+              </div>
             </td>
           </tr>
         @empty
@@ -94,9 +95,9 @@
             <td class="px-4 py-3">{{ $a->product->name ?? 'N/A' }}</td>
             <td class="px-4 py-3">{{ $a->quantity }}</td>
             <td class="px-4 py-3">
-                @if($o->images)
-                    @foreach(json_decode($o->images, true) as $img)
-                        <img src="{{ asset($img) }}" alt="Order Image" width="60" class="inline-block rounded mr-1 mb-1">
+                @if($a->images)
+                    @foreach(json_decode($a->images, true) as $img)
+                        <img src="{{ asset($img) }}" alt="Order Image" class="h-8 w-8 object-cover rounded border border-[#eadfc9] hover:scale-150 transition-transform cursor-pointer inline-block mr-1 mb-1" onclick="showImageModal('{{ $img }}')">
                     @endforeach
                 @else
                     <span class="text-gray-500 italic">No Image</span>
@@ -105,16 +106,17 @@
             <td class="px-4 py-3">₱{{ number_format((float)$a->price,2) }}</td>
             <td class="px-4 py-3 font-semibold">₱{{ number_format((float)$a->total,2) }}</td>
             <td class="px-4 py-3">{{ $a->deleted_at?->format('Y-m-d H:i') }}</td>
-            <td class="px-4 py-3 text-right space-x-2">
-              <form action="{{ route('admin.orders.restore', $a) }}" method="POST" class="inline">
-                @csrf
-                <button onclick="return confirm('Restore this order?')" class="px-3 py-1.5 rounded border hover:bg-[#f0fff4]">Restore</button>
-              </form>
-
-              <form action="{{ route('admin.orders.destroy', $a) }}" method="POST" class="inline">
-                @csrf @method('DELETE')
-                <button onclick="return confirm('Delete permanently?')" class="px-3 py-1.5 rounded border hover:bg-[#ffeaea]">Delete</button>
-              </form>
+            <td class="px-4 py-3 text-right">
+              <div class="flex gap-1 justify-end whitespace-nowrap">
+                <form action="{{ route('admin.orders.restore', $a) }}" method="POST" class="inline">
+                  @csrf
+                  <button onclick="return confirm('Restore this order?')" class="px-2 py-1 text-xs rounded border border-green-500 text-green-600 hover:bg-green-50 transition">Restore</button>
+                </form>
+                <form action="{{ route('admin.orders.destroy', $a) }}" method="POST" class="inline">
+                  @csrf @method('DELETE')
+                  <button onclick="return confirm('Delete permanently?')" class="px-2 py-1 text-xs rounded border border-red-500 text-red-600 hover:bg-red-50 transition">Delete</button>
+                </form>
+              </div>
             </td>
           </tr>
         @empty
@@ -127,4 +129,29 @@
       </div>
     </div>
   </main>
+
+  <!-- Image Modal -->
+  <div id="imageModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" onclick="closeImageModal(event)">
+    <div class="bg-white rounded-lg p-4 max-w-2xl w-11/12" onclick="event.stopPropagation()">
+      <div class="flex justify-between items-center mb-4">
+        <h3 class="text-lg font-semibold">Order Image</h3>
+        <button onclick="closeImageModal()" class="text-gray-500 hover:text-gray-700 text-2xl">&times;</button>
+      </div>
+      <img id="modalImage" src="" alt="Order Image" class="w-full rounded max-h-96 object-contain">
+    </div>
+  </div>
+
+  <script>
+    function showImageModal(imagePath) {
+      const modal = document.getElementById('imageModal');
+      const img = document.getElementById('modalImage');
+      img.src = imagePath;
+      modal.classList.remove('hidden');
+    }
+
+    function closeImageModal(event) {
+      if (event && event.target.id !== 'imageModal') return;
+      document.getElementById('imageModal').classList.add('hidden');
+    }
+  </script>
 </x-app-layout>

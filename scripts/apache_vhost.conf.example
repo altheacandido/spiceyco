@@ -1,0 +1,20 @@
+# Example Apache virtual host for Windows (XAMPP)
+# Save this as a new site config and enable it in your Apache httpd-vhosts.conf
+
+<VirtualHost *:80>
+    ServerName labact1.test
+    DocumentRoot "C:/xampp/htdocs/ITELEC3C/labact1/public"
+
+    <Directory "C:/xampp/htdocs/ITELEC3C/labact1/public">
+        Options Indexes FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+
+    ErrorLog "logs/labact1-error.log"
+    CustomLog "logs/labact1-access.log" common
+</VirtualHost>
+
+# After creating this file, add an entry to your hosts file:
+# 127.0.0.1 labact1.test
+# Then restart Apache and visit: http://labact1.test/

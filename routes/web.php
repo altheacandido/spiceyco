@@ -47,6 +47,9 @@ Route::middleware(['auth','check.role:admin','valid.token'])
         Route::get   ('/products/{product}/edit',[ProductController::class, 'edit'])->name('products.edit');
         Route::put   ('/products/{product}',     [ProductController::class, 'update'])->name('products.update');
         Route::delete('/products/{product}',     [ProductController::class, 'destroy'])->name('products.destroy');
+        Route::post  ('/products/{product}/archive', [ProductController::class, 'archived'])->name('products.archive');
+        Route::post  ('/products/{product}/restore', [ProductController::class, 'restore'])->name('products.restore');
+        Route::delete('/products/{product}/force',   [ProductController::class, 'forceDelete'])->name('products.forceDelete');
 
         // Orders
         Route::get   ('/orders',                 [ShopOrderController::class, 'index'])->name('orders.index');

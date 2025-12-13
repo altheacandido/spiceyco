@@ -40,6 +40,7 @@ class ShopOrderController extends Controller
         // Upload images
         $upload_path = 'images/orders/';
         $imagePaths = [];
+        $watermark = public_path('img/spiceylogo.png');
 
         if (!is_dir(public_path($upload_path))) {
             mkdir(public_path($upload_path), 0777, true);
@@ -47,17 +48,21 @@ class ShopOrderController extends Controller
 
         if ($request->hasFile('images')) {
             foreach ($request->file('images') as $upload) {
-                $filename = 'Order_' . hexdec(uniqid()) . '.' . $upload->getClientOriginalExtension();
+                $filename = 'Order_' . hexdec(uniqid()) . '.webp';
 
-                // Resize & watermark
-                \Intervention\Image\ImageManager::gd()
+                // Resize & add watermark image
+                $image = \Intervention\Image\ImageManager::gd()
                     ->read($upload)
-                    ->scale(width: 800)
-                    ->text('© Shop Portal', 20, 30, function ($font) {
-                        $font->size(24);
-                        $font->color('rgba(255,255,255,0.5)');
-                    })
-                    ->save(public_path($upload_path . $filename));
+                    ->scaleDown(width: 800, height: 800);
+
+                // Add watermark image (place it at bottom-right with opacity)
+                $watermarkPath = public_path('images/spiceylogo.png');
+                if (file_exists($watermarkPath)) {
+                    $watermark = \Intervention\Image\ImageManager::gd()->read($watermarkPath)->scaleDown(width: 80);
+                    $image->place($watermark, 'bottom-right', 15, 15);
+                }
+
+                $image->save(public_path($upload_path . $filename), quality: 85);
 
                 $imagePaths[] = $upload_path . $filename;
             }
@@ -122,7 +127,16 @@ class ShopOrderController extends Controller
     ============================ */
     public function shop()
     {
-        $products = Product::all();
+        $q = trim(request()->query('q', ''));
+        $query = Product::query();
+        if ($q !== '') {
+            $query->where(function ($sub) use ($q) {
+                $sub->where('name', 'like', "%{$q}%")
+                    ->orWhere('sku', 'like', "%{$q}%");
+            });
+        }
+
+        $products = $query->orderBy('id', 'asc')->paginate(12)->withQueryString();
         return view('guest.shop', compact('products'));
     }
 
@@ -154,16 +168,20 @@ class ShopOrderController extends Controller
 
         if ($request->hasFile('images')) {
             foreach ($request->file('images') as $upload) {
-                $filename = 'Order_' . hexdec(uniqid()) . '.' . $upload->getClientOriginalExtension();
+                $filename = 'Order_' . hexdec(uniqid()) . '.webp';
 
-                \Intervention\Image\ImageManager::gd()
+                $image = \Intervention\Image\ImageManager::gd()
                     ->read($upload)
-                    ->scale(width: 800)
-                    ->text('© Shop Portal', 20, 30, function ($font) {
-                        $font->size(24);
-                        $font->color('rgba(255,255,255,0.5)');
-                    })
-                    ->save(public_path($upload_path . $filename));
+                    ->scaleDown(width: 400, height: 400);
+
+                // Add watermark image
+                $watermarkPath = public_path('images/spiceylogo.png');
+                if (file_exists($watermarkPath)) {
+                    $watermark = \Intervention\Image\ImageManager::gd()->read($watermarkPath)->scaleDown(width: 60);
+                    $image->place($watermark, 'bottom-right', 10, 10);
+                }
+
+                $image->save(public_path($upload_path . $filename), quality: 80);
 
                 $imagePaths[] = $upload_path . $filename;
             }
@@ -224,16 +242,20 @@ class ShopOrderController extends Controller
             $imagePaths = []; // Uncomment above and keep this if replacing old ones
 
             foreach ($request->file('images') as $image) {
-                $filename = 'Order_' . hexdec(uniqid()) . '.' . $image->getClientOriginalExtension();
+                $filename = 'Order_' . hexdec(uniqid()) . '.webp';
 
-                \Intervention\Image\ImageManager::gd()
+                $img = \Intervention\Image\ImageManager::gd()
                     ->read($image)
-                    ->scale(width: 800)
-                    ->text('© Shop Portal', 20, 30, function ($font) {
-                        $font->size(24);
-                        $font->color('rgba(255,255,255,0.5)');
-                    })
-                    ->save(public_path($upload_path . $filename));
+                    ->scaleDown(width: 800, height: 800);
+
+                // Add watermark image
+                $watermarkPath = public_path('images/spiceylogo.png');
+                if (file_exists($watermarkPath)) {
+                    $watermark = \Intervention\Image\ImageManager::gd()->read($watermarkPath)->scaleDown(width: 80);
+                    $img->place($watermark, 'bottom-right', 15, 15);
+                }
+
+                $img->save(public_path($upload_path . $filename), quality: 85);
 
                 $imagePaths[] = $upload_path . $filename;
             }
@@ -255,9 +277,7 @@ class ShopOrderController extends Controller
             ->with('success', 'Order updated successfully!');
     }
 
-    /* ============================
-       ARCHIVE, RESTORE, DESTROY
-    ============================ */
+    /* ARCHIVE, RESTORE, DESTROY */
     public function archived(Order $order)
     {
         $order->delete();
