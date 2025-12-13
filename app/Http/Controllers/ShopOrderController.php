@@ -5,160 +5,271 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use App\Models\Order;
+use App\Models\Product;
+use Intervention\Image\ImageManager;
+use Intervention\Image\Drivers\Gd\Driver;
 
 class ShopOrderController extends Controller
 {
-    /* ------------------------- Utils ------------------------- */
     private function parseMoney(string $value): float
     {
-        // Accept "₱1,234.56" or "1234.56"
         $clean = preg_replace('/[^\d.]/', '', $value);
         return (float) $clean;
     }
 
-    /* -------------------- Public: /shop/order -------------------- */
-    // Handles order submission from the public shop (outside auth)
+    /* ============================
+       STORE (Guest order creation)
+    ============================ */
     public function store(Request $request)
     {
         $data = $request->validate([
-            'product_name'   => ['required','string','max:255'],
-            'price'          => ['required','string'],
-            'customer_name'  => ['required','string','max:255'],
-            'customer_email' => ['required','email','max:255'],
-            'quantity'       => ['required','integer','min:1'],
+            'product_id'     => ['required', 'exists:products,id'],
+            'customer_name'  => ['required', 'string', 'min:3', 'max:255', 'regex:/^[A-Za-z\s]+$/'],
+            'customer_email' => ['required', 'email', 'max:255'],
+            'quantity'       => ['required', 'integer', 'min:1'],
+            'images'         => ['required', 'array'],
+            'images.*'       => ['image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
+        ], [
+            'customer_name.regex' => 'The customer name must not contain numbers or symbols.',
         ]);
 
-        $unit  = $this->parseMoney($data['price']);
-        $total = $unit * (int) $data['quantity'];
+        $product = Product::findOrFail($data['product_id']);
+        $unit    = $product->current_price;
+        $total   = $unit * (int) $data['quantity'];
+
+        // Upload images
+        $upload_path = 'images/orders/';
+        $imagePaths = [];
+
+        if (!is_dir(public_path($upload_path))) {
+            mkdir(public_path($upload_path), 0777, true);
+        }
+
+        if ($request->hasFile('images')) {
+            foreach ($request->file('images') as $upload) {
+                $filename = 'Order_' . hexdec(uniqid()) . '.' . $upload->getClientOriginalExtension();
+
+                // Resize & watermark
+                \Intervention\Image\ImageManager::gd()
+                    ->read($upload)
+                    ->scale(width: 800)
+                    ->text('© Shop Portal', 20, 30, function ($font) {
+                        $font->size(24);
+                        $font->color('rgba(255,255,255,0.5)');
+                    })
+                    ->save(public_path($upload_path . $filename));
+
+                $imagePaths[] = $upload_path . $filename;
+            }
+        }
 
         $order = Order::create([
             'order_number'   => 'TEMP',
             'customer_name'  => $data['customer_name'],
             'customer_email' => $data['customer_email'],
-            'product_name'   => $data['product_name'],
-            'quantity'       => (int) $data['quantity'],
+            'product_id'     => $product->id,
+            'product_name'   => $product->name,
+            'quantity'       => (int)$data['quantity'],
             'price'          => $unit,
             'total'          => $total,
             'status'         => 'Pending',
+            'images'         => json_encode($imagePaths),
         ]);
 
         $order->update([
             'order_number' => 'SPC-' . str_pad($order->id, 5, '0', STR_PAD_LEFT),
         ]);
 
-        return back()->with('success', 'Order placed! Order # '.$order->order_number);
+        return back()->with('success', 'Order placed! Order # ' . $order->order_number);
     }
 
-    /* ------------------------ Admin: pages ------------------------ */
+    /* ============================
+       INDEX (List all orders)
+    ============================ */
     public function index()
     {
-        // Active orders
-        $orders = Order::latest()->paginate(10);
-
-        // Archived orders (separate paginator + query param to avoid collisions)
+        $orders = Order::with('product')->latest()->paginate(5);
         $archived = Order::onlyTrashed()
+            ->with('product')
             ->latest('deleted_at')
-            ->paginate(10, ['*'], 'archived_page');
+            ->paginate(5, ['*'], 'archived_page');
 
         return view('admin.orders.index', compact('orders', 'archived'));
     }
 
+    /* CREATE ORDER FORM */
     public function create()
     {
-        return view('admin.orders.create');
+        $products = Product::all();
+        return view('admin.orders.create', compact('products'));
     }
 
+    /* SHOW DISPLAY */
     public function show(Order $order)
     {
         return view('admin.orders.show', compact('order'));
     }
 
+    /* EDIT FORM */
     public function edit(Order $order)
     {
-        return view('admin.orders.edit', compact('order'));
+        $products = Product::all();
+        return view('admin.orders.edit', compact('order', 'products'));
     }
 
-    /* -------------------- Admin: create/store -------------------- */
-    // POST /admin/orders
+    /* ============================
+       SHOP (Guest product listing)
+    ============================ */
+    public function shop()
+    {
+        $products = Product::all();
+        return view('guest.shop', compact('products'));
+    }
+
+    /* ============================
+       ADMIN STORE (Create Order)
+    ============================ */
     public function adminStore(Request $request)
     {
         $data = $request->validate([
-            'customer_name'  => ['required','string','max:255'],
-            'customer_email' => ['required','email','max:255'],
-            'product_name'   => ['required','string','max:255'],
-            'quantity'       => ['required','integer','min:1'],
-            'price'          => ['required','string'],
+            'product_id'     => ['required', 'exists:products,id'],
+            'customer_name'  => ['required', 'string', 'min:3', 'max:255', 'regex:/^[A-Za-z\s]+$/'],
+            'customer_email' => ['required', 'email', 'max:255'],
+            'quantity'       => ['required', 'integer', 'min:1'],
             'status'         => ['required', Rule::in(['Pending','Processing','Paid','Shipped','Delivered','Cancelled','Refunded'])],
+            'images'         => ['required', 'array'],
+            'images.*'       => ['image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
         ]);
 
-        $unit  = $this->parseMoney($data['price']);
-        $total = $unit * (int) $data['quantity'];
+        $product = Product::findOrFail($data['product_id']);
+        $unit    = $product->current_price;
+        $total   = $unit * (int)$data['quantity'];
+
+        $upload_path = 'images/orders/';
+        $imagePaths = [];
+
+        if (!is_dir(public_path($upload_path))) {
+            mkdir(public_path($upload_path), 0777, true);
+        }
+
+        if ($request->hasFile('images')) {
+            foreach ($request->file('images') as $upload) {
+                $filename = 'Order_' . hexdec(uniqid()) . '.' . $upload->getClientOriginalExtension();
+
+                \Intervention\Image\ImageManager::gd()
+                    ->read($upload)
+                    ->scale(width: 800)
+                    ->text('© Shop Portal', 20, 30, function ($font) {
+                        $font->size(24);
+                        $font->color('rgba(255,255,255,0.5)');
+                    })
+                    ->save(public_path($upload_path . $filename));
+
+                $imagePaths[] = $upload_path . $filename;
+            }
+        }
 
         $order = Order::create([
             'order_number'   => 'TEMP',
             'customer_name'  => $data['customer_name'],
             'customer_email' => $data['customer_email'],
-            'product_name'   => $data['product_name'],
-            'quantity'       => (int) $data['quantity'],
+            'product_id'     => $product->id,
+            'product_name'   => $product->name,
+            'quantity'       => (int)$data['quantity'],
             'price'          => $unit,
             'total'          => $total,
             'status'         => $data['status'],
+            'images'         => json_encode($imagePaths),
         ]);
 
         $order->update([
             'order_number' => 'SPC-' . str_pad($order->id, 5, '0', STR_PAD_LEFT),
         ]);
 
-        return redirect()->route('admin.orders.index')->with('success','Order created!');
+        return redirect()->route('admin.orders.index')->with('success', 'Order created!');
     }
 
-    /* -------------------------- Admin: update -------------------------- */
-    // PUT /admin/orders/{order}
+    /* ============================
+       UPDATE (Admin updates order)
+    ============================ */
     public function update(Request $request, Order $order)
     {
         $data = $request->validate([
-            'customer_name'  => ['sometimes','required','string','max:255'],
-            'customer_email' => ['sometimes','required','email','max:255'],
-            'product_name'   => ['sometimes','required','string','max:255'],
-            'quantity'       => ['sometimes','required','integer','min:1'],
-            'price'          => ['sometimes','required','string'],
-            'status'         => ['sometimes','required', Rule::in(['Pending','Processing','Paid','Shipped','Delivered','Cancelled','Refunded'])],
+            'product_id'     => ['required','exists:products,id'],
+            'customer_name'  => ['required','string','min:3','max:255','regex:/^[A-Za-z\s]+$/'],
+            'customer_email' => ['required','email','max:255'],
+            'quantity'       => ['required','integer','min:1'],
+            'status'         => ['required', Rule::in(['Pending','Processing','Paid','Shipped','Delivered','Cancelled','Refunded'])],
+            'images'         => ['nullable','array'],
+            'images.*'       => ['image', 'mimes:jpeg,png,jpg,webp', 'max:2048'],
         ]);
 
-        $updates = $data;
+        $product = Product::findOrFail($data['product_id']);
+        $unit    = $product->current_price;
+        $total   = $unit * (int)$data['quantity'];
 
-        if (array_key_exists('price', $updates)) {
-            $updates['price'] = $this->parseMoney($updates['price']);
+        $upload_path = 'images/orders/';
+        $imagePaths = json_decode($order->images, true) ?? [];
+
+        if (!is_dir(public_path($upload_path))) {
+            mkdir(public_path($upload_path), 0777, true);
         }
 
-        $qty   = array_key_exists('quantity', $updates) ? (int) $updates['quantity'] : (int) $order->quantity;
-        $price = array_key_exists('price', $updates)     ? (float) $updates['price']   : (float) $order->price;
+        if ($request->hasFile('images')) {
+            // Optional: delete old images if you want to replace them
+            // foreach ($imagePaths as $old) {
+            //     if (file_exists(public_path($old))) unlink(public_path($old));
+            // }
 
-        if (array_key_exists('quantity', $updates) || array_key_exists('price', $updates)) {
-            $updates['total'] = $qty * $price;
+            $imagePaths = []; // Uncomment above and keep this if replacing old ones
+
+            foreach ($request->file('images') as $image) {
+                $filename = 'Order_' . hexdec(uniqid()) . '.' . $image->getClientOriginalExtension();
+
+                \Intervention\Image\ImageManager::gd()
+                    ->read($image)
+                    ->scale(width: 800)
+                    ->text('© Shop Portal', 20, 30, function ($font) {
+                        $font->size(24);
+                        $font->color('rgba(255,255,255,0.5)');
+                    })
+                    ->save(public_path($upload_path . $filename));
+
+                $imagePaths[] = $upload_path . $filename;
+            }
         }
 
-        $order->update($updates);
+        $order->update([
+            'customer_name'  => $data['customer_name'],
+            'customer_email' => $data['customer_email'],
+            'product_id'     => $product->id,
+            'product_name'   => $product->name,
+            'quantity'       => (int)$data['quantity'],
+            'price'          => $unit,
+            'total'          => $total,
+            'status'         => $data['status'],
+            'images'         => json_encode($imagePaths),
+        ]);
 
-        return redirect()->route('admin.orders.edit', $order)->with('success', 'Order updated!');
+        return redirect()->route('admin.orders.edit', $order)
+            ->with('success', 'Order updated successfully!');
     }
 
-    /* --------- Admin: archive / list archived / restore / destroy --------- */
-    // POST /admin/orders/{order}/archive
+    /* ============================
+       ARCHIVE, RESTORE, DESTROY
+    ============================ */
     public function archived(Order $order)
     {
-        $order->delete(); // Soft delete
+        $order->delete();
         return back()->with('success', 'Order archived.');
     }
 
-    // GET /admin/orders/archived (kept if you want a separate page)
     public function archivedList()
     {
-        $orders = Order::onlyTrashed()->latest('deleted_at')->paginate(10);
+        $orders = Order::onlyTrashed()->with('product')->latest('deleted_at')->paginate(5);
         return view('admin.orders.archived', compact('orders'));
     }
 
-    // POST /admin/orders/{id}/restore
     public function restore($id)
     {
         $order = Order::onlyTrashed()->findOrFail($id);
@@ -166,12 +277,10 @@ class ShopOrderController extends Controller
         return back()->with('success', 'Order restored.');
     }
 
-    // DELETE /admin/orders/{id}
     public function destroy($id)
     {
-        // Works for both active and archived
         $order = Order::withTrashed()->findOrFail($id);
-        $order->forceDelete(); // permanent delete
+        $order->forceDelete();
         return back()->with('success', 'Order permanently deleted.');
     }
 }

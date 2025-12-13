@@ -1,6 +1,6 @@
 {{-- resources/views/admin/dashboard.blade.php --}}
 <x-app-layout>
-    {{-- Optional header slot (keeps Jetstream’s page heading area tidy) --}}
+
     <x-slot name="header">
         <div class="flex items-center justify-between">
             <h2 class="font-semibold text-xl text-gray-800 leading-tight">

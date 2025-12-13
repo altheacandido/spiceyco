@@ -8,9 +8,9 @@ return new class extends Migration {
     public function up(): void
     {
         Schema::table('orders', function (Blueprint $table) {
-            if (!Schema::hasColumn('orders', 'deleted_at')) {
+            if (! Schema::hasColumn('orders', 'deleted_at')) {
                 $table->softDeletes(); // adds nullable deleted_at
-                // or: $table->softDeletesTz();
+                // If you prefer timezone-aware: $table->softDeletesTz();
             }
         });
     }
@@ -20,6 +20,7 @@ return new class extends Migration {
         Schema::table('orders', function (Blueprint $table) {
             if (Schema::hasColumn('orders', 'deleted_at')) {
                 $table->dropSoftDeletes();
+                // or $table->dropSoftDeletesTz();
             }
         });
     }
