@@ -25,11 +25,19 @@
                   <h3 class="text-base font-semibold">{{ $p->name }}</h3>
                   <div class="mt-2 font-bold">₱{{ number_format($p->current_price, 2) }}</div>
                   <div class="mt-3">
-                      <button type="button"
-                              onclick="openOrderModal({{ $p->id }}, '{{ $p->name }}', '{{ $p->current_price }}')"
-                              class="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-sm rounded border border-[#d7d0bc] hover:bg-[#f7f3e6]">
-                          Order Now
-                      </button>
+                      @if(auth()->check())
+                        <button type="button"
+                                onclick="openOrderModal({{ $p->id }}, '{{ addslashes($p->name) }}', '{{ $p->current_price }}')"
+                                class="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-sm rounded border border-[#d7d0bc] hover:bg-[#f7f3e6]">
+                            Order Now
+                        </button>
+                      @else
+                        <button type="button"
+                                onclick="openGuestAuthModal()"
+                                class="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-sm rounded border border-[#d7d0bc] hover:bg-[#f7f3e6]">
+                            Order Now
+                        </button>
+                      @endif
                   </div>
               </div>
           </div>
@@ -72,12 +80,35 @@
   </div>
 </div>
 
+<!-- Guest auth required modal -->
+<div id="guestAuthModal" class="hidden fixed inset-0 bg-black/60 flex items-center justify-center z-50">
+    <div class="bg-white rounded-xl p-6 w-full max-w-md text-center">
+        <h3 class="text-lg font-bold mb-2">Please sign in to order</h3>
+        <p class="text-sm text-gray-600 mb-4">You must be logged in to place orders. Please sign in or register to continue.</p>
+        <div class="flex justify-center gap-3">
+            <a href="{{ route('login') }}" class="px-4 py-2 rounded bg-amber-500 text-white">Sign In</a>
+            @if(Route::has('register'))
+                <a href="{{ route('register') }}" class="px-4 py-2 rounded border">Register</a>
+            @endif
+            <button onclick="closeGuestAuthModal()" class="px-4 py-2 rounded border bg-gray-100">Cancel</button>
+        </div>
+    </div>
+</div>
+
 <script>
 function openOrderModal(id, name, price) {
     document.getElementById('productIdInput').value = id;
     document.getElementById('productNameText').textContent = name;
     document.getElementById('productPriceText').textContent = parseFloat(price).toFixed(2);
     document.getElementById('orderModal').classList.remove('hidden');
+}
+
+function openGuestAuthModal(){
+    document.getElementById('guestAuthModal').classList.remove('hidden');
+}
+
+function closeGuestAuthModal(){
+    document.getElementById('guestAuthModal').classList.add('hidden');
 }
 </script>
 </x-guest-layout>
